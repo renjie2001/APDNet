@@ -29,6 +29,10 @@ def collate_fn(data, max_len=None):
     if max_len is None:
         max_len = max(lengths)
 
+    # UCR数据集和UEA数据集合并代码,单/多元数据集合并使用
+    if features[0].dim() == 1:
+        features = tuple(f.unsqueeze(1) for f in features) # 将数据扩充一个维度
+        
     X = torch.zeros(batch_size, max_len, features[0].shape[-1])  # (batch_size, padded_length, feat_dim)
     for i in range(batch_size):
         end = min(lengths[i], max_len)

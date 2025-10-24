@@ -717,3 +717,90 @@ class UEAloader(Dataset):
 
     def __len__(self):
         return len(self.all_IDs)
+
+
+class UCRLoader(Dataset):  
+    """  
+    Dataset class for UCR Time Series Classification datasets.  
+    
+    Attributes:  
+        all_df: (num_samples, seq_len) DataFrame containing time series data.  
+        labels_df: (num_samples, 1) DataFrame containing labels for each sample.  
+        feature_names: names of columns contained in `all_df`.  
+        max_seq_len: maximum sequence length.  
+    """  
+
+    def __init__(self, root_path, limit_size=None, flag=None):  
+        self.root_path = root_path  
+        self.all_df, self.labels_df = self.load_data(root_path,flag)  
+        self.feature_names = self.all_df.columns  
+        self.max_seq_len = self.all_df.shape[1]  
+        self.mapping = self.get_mapping()
+
+        # Optional: Limit dataset size for debugging  
+        if limit_size is not None:  
+            if limit_size > 1:  
+                limit_size = int(limit_size)  
+            else:  
+                limit_size = int(limit_size * len(self.labels_df))  
+            self.all_df = self.all_df.iloc[:limit_size]  
+            self.labels_df = self.labels_df.iloc[:limit_size]  
+
+        self.feature_df = self.all_df
+        # Normalize features  
+        normalizer = Normalizer()  
+        self.feature_df = normalizer.normalize(self.feature_df)  
+
+    def load_data(self, root_path, flag):  
+        """  
+        Loads data from the specified TSV files based on the flag.  
+        
+        Args:  
+            root_path: directory containing the TSV files.  
+            flag: 'train' or 'test' to determine which files to load.  
+            
+        Returns:  
+            all_df: DataFrame containing time series data.  
+            labels_df: DataFrame containing labels for each sample.  
+        """  
+        # 获取指定目录下所有的 TSV 文件  
+        data_paths = glob.glob(os.path.join(root_path, '*'))  
+
+        # 根据 flag 过滤文件  
+        if flag == 'TRAIN':  
+            input_files = [p for p in data_paths if p.endswith('TRAIN.tsv')]  
+        elif flag == 'VAL':  
+            input_files = [p for p in data_paths if p.endswith('VAL.tsv')]
+        elif flag == 'TEST':  
+            input_files = [p for p in data_paths if p.endswith('TEST.tsv')]  
+        else:  
+            raise ValueError("Invalid flag. Use 'train' or 'test'.")  
+
+        # 如果没有找到文件，抛出异常  
+        if len(input_files) == 0:  
+            raise Exception(f'No files found for flag: {flag}')  
+
+        # 读取数据：这里假设只会有一个 TRAIN 、 TEST 或 VAL 文件  
+        df = pd.read_csv(input_files[0], sep='\t', header=None)  
+        
+        all_df = df.iloc[:, 1:]  # Exclude label column  
+        labels_df = df.iloc[:, [0]]  # Only label column  
+
+        labels = pd.Series(labels_df.iloc[:, 0], dtype="category")  
+        self.class_names = labels.cat.categories.tolist()
+
+        return all_df, labels_df  
+
+    def get_mapping(self):
+        # 获取唯一值，并排序  
+        unique_labels = np.unique(self.labels_df)  
+        # 创建一个映射字典，保证标签在[0,class_num)范围内  
+        mapping = {num: idx for idx, num in enumerate(unique_labels)} 
+        return mapping
+
+    def __getitem__(self, index):  
+       return torch.from_numpy(self.feature_df.iloc[index].values).float(), \
+               torch.tensor([self.mapping.get(label) for label in self.labels_df.iloc[index].values]).long()  
+
+    def __len__(self):  
+        return len(self.labels_df)  
